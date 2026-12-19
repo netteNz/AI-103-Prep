@@ -285,6 +285,29 @@ class PrepareTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.assertTrue(gr.prepare(client, "o/r", 7, ["labs"], Path(d))["skip"])  # type: ignore[arg-type]
 
+    def test_compare_cap_is_flagged_not_silent(self) -> None:
+        # PR reports 305 changed files but compare returns only 2: the gap must
+        # be visible to the model (pr.diff) and recorded for post (context.json).
+        client = FakeClient({
+            "/repos/o/r/pulls/7": {"head": {"sha": SHA}, "base": {"ref": "main"}, "changed_files": 305},
+            "/repos/o/r/compare/": {"files": [{"filename": "src/a.py", "patch": PATCH},
+                                              {"filename": "src/b.py", "patch": PATCH}]},
+        })
+        with tempfile.TemporaryDirectory() as d:
+            res = gr.prepare(client, "o/r", 7, [], Path(d))  # type: ignore[arg-type]
+            self.assertEqual(res["files_omitted"], 303)
+            self.assertIn("OMITTED: 303", (Path(d) / "pr.diff").read_text(encoding="utf-8"))
+            self.assertEqual(json.loads((Path(d) / "context.json").read_text(encoding="utf-8"))["files_omitted"], 303)
+        # one compare call only: files are page-1-only in the compare API
+        self.assertEqual(sum("/compare/" in c[1] for c in client.calls), 1)
+
+    def test_coverage_note_lands_in_review_body(self) -> None:
+        out = json.dumps({"summary": "ok", "comments": []})
+        payload = gr.post_review(None, "o/r", 7, SHA, out, {}, [], coverage_note="303 file(s) not reviewed")
+        self.assertIn("303 file(s) not reviewed", payload["body"])
+        bad = gr.post_review(None, "o/r", 7, SHA, "garbage", {}, [], coverage_note="303 file(s) not reviewed")
+        self.assertIn("303 file(s) not reviewed", bad["body"])
+
     def test_bad_head_sha_rejected(self) -> None:
         client = FakeClient({"/repos/o/r/pulls/7": {"head": {"sha": "xyz\nevil=1"}, "base": {"ref": "main"}}})
         with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):

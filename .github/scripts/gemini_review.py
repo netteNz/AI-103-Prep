@@ -36,7 +36,6 @@ MAX_COMMENTS = 25
 MAX_COMMENT_CHARS = 4_000
 MAX_SUMMARY_CHARS = 8_000
 MAX_REVIEW_BODY_CHARS = 60_000  # GitHub rejects review bodies > 65536
-MAX_COMPARE_PAGES = 10  # x100 files; far beyond what fits in MAX_DIFF_BYTES
 ZWSP = "\u200b"
 
 # path -> side ("LEFT"/"RIGHT") -> {line number: hunk index}
@@ -255,16 +254,16 @@ def fetch_compare_files(client: GitHubClient, repo: str, base_ref: str, head_sha
     and not base.sha: the PR payload's base.sha can be stale once the base
     branch advances; `base_ref...head` is a three-dot (merge-base) diff against
     the current base tip, which is what the PR "Files" tab shows.
+
+    Single request on purpose: the compare API returns `files` ONLY on page 1,
+    capped at 300 files, with no truncation flag; page/per_page paginate
+    *commits*. (docs.github.com/en/rest/commits/commits#compare-two-commits)
+    The caller detects the cap by comparing against the PR's changed_files.
+    per_page=1 keeps the unused commit list small.
     """
     spec = urllib.parse.quote(f"{base_ref}...{head_sha}", safe="/.")
-    files: list[dict[str, Any]] = []
-    for page in range(1, MAX_COMPARE_PAGES + 1):
-        data = client.request("GET", f"/repos/{repo}/compare/{spec}?per_page=100&page={page}")
-        batch = data.get("files", [])
-        files.extend(batch)
-        if len(batch) < 100:
-            break
-    return files
+    data = client.request("GET", f"/repos/{repo}/compare/{spec}?per_page=1")
+    return list(data.get("files", []))
 
 
 def prepare(client: GitHubClient, repo: str, pr_number: int, excluded: list[str], out_dir: Path) -> dict[str, Any]:
@@ -273,6 +272,15 @@ def prepare(client: GitHubClient, repo: str, pr_number: int, excluded: list[str]
     base_ref = str(pr["base"]["ref"])
     files = fetch_compare_files(client, repo, base_ref, head_sha)
     diff_text, valid, reviewed = build_diff(files, excluded)
+    # The compare API silently stops at 300 files; never let a partial review
+    # look complete. Tell the model (in the diff) and the reader (via post).
+    changed = pr.get("changed_files")
+    files_omitted = max(0, changed - len(files)) if isinstance(changed, int) else 0
+    if files_omitted:
+        diff_text += (
+            f"### OMITTED: {files_omitted} changed file(s) were not returned by the "
+            "GitHub compare API (300-file cap) and were NOT reviewed\n"
+        )
 
     out_dir.mkdir(parents=True, exist_ok=True)
     skip = not reviewed
@@ -282,13 +290,14 @@ def prepare(client: GitHubClient, repo: str, pr_number: int, excluded: list[str]
         "repository": repo,
         "pull_request_number": pr_number,
         "head_sha": head_sha,
+        "files_omitted": files_omitted,
         "title": str(pr.get("title") or ""),
         "body": str(pr.get("body") or "")[:MAX_BODY_CHARS],
     }
     (out_dir / "context.json").write_text(json.dumps(context, indent=2), encoding="utf-8")
     (out_dir / "valid_lines.json").write_text(json.dumps(valid_lines_to_json(valid)), encoding="utf-8")
 
-    result = {"skip": skip, "head_sha": head_sha, "files": reviewed}
+    result = {"skip": skip, "head_sha": head_sha, "files": reviewed, "files_omitted": files_omitted}
     gh_out = os.environ.get("GITHUB_OUTPUT")
     if gh_out:
         with open(gh_out, "a", encoding="utf-8") as fh:
@@ -430,8 +439,13 @@ def post_review(
     valid: ValidLines,
     excluded: list[str],
     run_url: str = "",
+    coverage_note: str = "",
 ) -> dict[str, Any]:
-    """Build and POST the review. Returns the payload that was (or would be) sent."""
+    """Build and POST the review. Returns the payload that was (or would be) sent.
+
+    coverage_note (e.g. files omitted by the API cap) is added to every body
+    variant so a partial review is always labelled as partial.
+    """
     parsed = parse_model_output(model_output)
     fallback: tuple[str, list[Finding], list[str]] | None = None
     if parsed is None:
@@ -441,13 +455,14 @@ def post_review(
             f"or the model step failed).{tail}",
             [],
             head_sha,
+            coverage_note,
         )
         payload = build_payload([], body, head_sha)
     else:
         summary = parsed.get("summary")
         summary = summary if isinstance(summary, str) else ""
         placed, unplaced = validate_comments(parsed.get("comments"), valid, excluded)
-        payload = build_payload(placed, render_body(summary, unplaced, head_sha), head_sha)
+        payload = build_payload(placed, render_body(summary, unplaced, head_sha, coverage_note), head_sha)
         fallback = (summary, placed, unplaced)
 
     if client is None:  # --dry-run
@@ -463,7 +478,9 @@ def post_review(
             raise
         summary, placed, unplaced = fallback
         moved = [f"- `{f.path}` line {f.line} ({f.side}): {f.body}" for f in placed] + unplaced
-        note = "_Inline placement was rejected by GitHub, so all findings are listed here._"
+        note = "\n\n".join(filter(None, [
+            coverage_note, "_Inline placement was rejected by GitHub, so all findings are listed here._"
+        ]))
         payload = build_payload([], render_body(summary, moved, head_sha, note), head_sha)
         client.request("POST", path, payload)
     return payload
@@ -488,12 +505,18 @@ def cmd_post(args: argparse.Namespace) -> int:
     head_sha = validate_sha(require_env("HEAD_SHA"))
     excluded = parse_excluded(os.environ.get("EXCLUDED_PATHS", ""))
     valid = valid_lines_from_json(json.loads((Path(args.dir) / "valid_lines.json").read_text(encoding="utf-8")))
+    ctx = json.loads((Path(args.dir) / "context.json").read_text(encoding="utf-8"))
+    omitted = ctx.get("files_omitted", 0)
+    coverage_note = (
+        f"> [!WARNING]\n> {omitted} changed file(s) exceeded the GitHub compare API's 300-file cap and were not reviewed."
+        if isinstance(omitted, int) and omitted > 0 else ""
+    )
     client = None if args.dry_run else GitHubClient(
         require_env("GITHUB_TOKEN"), os.environ.get("GITHUB_API_URL", "https://api.github.com")
     )
     payload = post_review(
         client, repo, pr_number, head_sha, os.environ.get("GEMINI_OUTPUT", ""),
-        valid, excluded, os.environ.get("RUN_URL", ""),
+        valid, excluded, os.environ.get("RUN_URL", ""), coverage_note,
     )
     if args.dry_run:
         print(json.dumps(payload, indent=2))
