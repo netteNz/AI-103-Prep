@@ -87,6 +87,8 @@ def print_summary(rows: list[Row]) -> None:
             f"{fmt(s['total_p95']):>9} {fmt(s['mean_input_tokens']):>7}{fmt(s['mean_output_tokens']):>7}"
             f"{fmt(s['mean_reasoning_tokens']):>7} {fmt(s['mean_cost'], 6):>10}"
         )
+        if s["n_incomplete"]:
+            print(f"   excluded {s['n_incomplete']} incomplete (truncated) response(s); raise --max-output-tokens")
         if len(s["model_mix"]) > 1 or t == "model-router":
             print(f"   served-by mix: {dict(Counter(s['model_mix']))}")
     errs = [r for r in rows if r.error]

@@ -92,11 +92,21 @@ def _f(x: str) -> float | None:
 
 
 def summarize_rows(rows: Iterable[Mapping[str, str]]) -> dict[str, dict]:
-    """Per-target aggregates from compare CSV rows (values may be strings). Skips rows with an error."""
+    """Per-target aggregates from compare CSV rows (values may be strings).
+
+    Skips rows with an error, and rows whose response is `incomplete` (hit max_output_tokens,
+    reasoning included): truncated outputs would understate latency/tokens. Those are counted
+    in `n_incomplete` and stay in the CSV for diagnostics.
+    """
     by_target: dict[str, list[Mapping[str, str]]] = defaultdict(list)
+    incomplete: dict[str, int] = defaultdict(int)
     for r in rows:
-        if not r.get("error"):
-            by_target[r["target"]].append(r)
+        if r.get("error"):
+            continue
+        if r.get("status") == "incomplete":
+            incomplete[r["target"]] += 1
+            continue
+        by_target[r["target"]].append(r)
     out: dict[str, dict] = {}
     for target, rs in by_target.items():
         ttft = [v for r in rs if (v := _f(r["ttft_ms"])) is not None]
@@ -107,6 +117,7 @@ def summarize_rows(rows: Iterable[Mapping[str, str]]) -> dict[str, dict]:
             models[r.get("response_model", "")] += 1
         out[target] = {
             "n": len(rs),
+            "n_incomplete": incomplete.get(target, 0),
             "ttft_p50": percentile(ttft, 50),
             "ttft_p95": percentile(ttft, 95),
             "total_p50": percentile(total, 50),

@@ -73,3 +73,13 @@ def test_summarize_rows_skips_errors_and_blank_cost():
     assert s["t"]["total_p50"] == 300
     assert s["t"]["mean_cost"] == pytest.approx(0.002)
     assert s["u"]["mean_cost"] is None
+
+
+def test_summarize_rows_excludes_incomplete():
+    base = {"target": "t", "ttft_ms": "100", "total_ms": "200", "input_tokens": "10", "output_tokens": "20",
+            "reasoning_tokens": "5", "response_model": "m", "est_cost": "0.001", "error": ""}
+    rows = [{**base, "status": "completed"}, {**base, "status": "incomplete", "total_ms": "9999"}]
+    s = summarize_rows(rows)
+    assert s["t"]["n"] == 1
+    assert s["t"]["n_incomplete"] == 1
+    assert s["t"]["total_p95"] == 200

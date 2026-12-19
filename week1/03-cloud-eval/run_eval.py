@@ -34,7 +34,8 @@ SAFETY_REGIONS = {
     "italynorth", "norwayeast", "polandcentral", "spaincentral", "swedencentral", "switzerlandnorth",
     "switzerlandwest", "westeurope", "australiaeast",
 }
-TERMINAL = ("completed", "failed", "canceled")
+# Both spellings: Azure services report "cancelled", OpenAI types use "canceled".
+TERMINAL = ("completed", "failed", "canceled", "cancelled")
 
 
 def build_eval_spec(judge: str, include_safety: bool) -> tuple[dict[str, Any], list[dict[str, Any]]]:
