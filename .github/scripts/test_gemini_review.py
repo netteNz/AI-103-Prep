@@ -314,6 +314,183 @@ class PrepareTests(unittest.TestCase):
             gr.prepare(client, "o/r", 7, [], Path(d))  # type: ignore[arg-type]
 
 
+class FakeTransport:
+    """Replaces urllib_transport: pops queued responses/errors, records calls."""
+
+    def __init__(self, *results: Any) -> None:
+        self.results = list(results)
+        self.calls: list[tuple[str, str, dict[str, Any]]] = []
+
+    def __call__(self, url: str, api_key: str, body: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append((url, api_key, body))
+        r = self.results.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+
+def ok_resp(text: str = '{"summary":"s","comments":[]}', **kw: Any) -> dict[str, Any]:
+    return {
+        "candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": "STOP"}],
+        "usageMetadata": {"promptTokenCount": 3100, "candidatesTokenCount": 900,
+                          "thoughtsTokenCount": 600, "totalTokenCount": 4600},
+        **kw,
+    }
+
+
+class ReviewTests(unittest.TestCase):
+    KEY = "SECRET-KEY-123"
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.dir = Path(self._tmp.name)
+        (self.dir / "context.json").write_text('{"title": "T"}', encoding="utf-8")
+        (self.dir / "pr.diff").write_text("### FILE: a.py\nL 1 R 1 | +x\n", encoding="utf-8")
+        self.prompt = self.dir / "prompt.md"
+        self.prompt.write_text("SYSTEM PROMPT", encoding="utf-8")
+        self.sleeps: list[float] = []
+
+    def run_review(self, *results: Any) -> tuple[bool, FakeTransport]:
+        t = FakeTransport(*results)
+        done = gr.review(t, self.KEY, "gemini-3.8-flash", self.prompt, self.dir, self.sleeps.append)  # type: ignore[arg-type]
+        return done, t
+
+    def test_request_body_shape(self) -> None:
+        done, t = self.run_review(ok_resp())
+        self.assertTrue(done)
+        url, key, body = t.calls[0]
+        self.assertEqual(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent")
+        self.assertNotIn(self.KEY, url)  # key travels in a header, not the URL
+        self.assertEqual(key, self.KEY)
+        self.assertNotIn(self.KEY, json.dumps(body))
+        self.assertEqual(body["systemInstruction"]["parts"][0]["text"], "SYSTEM PROMPT")
+        self.assertEqual(len(body["contents"]), 1)
+        user = body["contents"][0]["parts"][0]["text"]
+        self.assertIn("untrusted", user)
+        self.assertIn('{"title": "T"}', user)
+        self.assertIn("### FILE: a.py", user)
+        gc = body["generationConfig"]
+        self.assertEqual(gc["responseMimeType"], "application/json")
+        self.assertEqual(gc["responseJsonSchema"], gr.REVIEW_SCHEMA)
+        self.assertEqual(gc["responseJsonSchema"]["properties"]["comments"]["items"]["properties"]["side"]["enum"], ["LEFT", "RIGHT"])
+        self.assertEqual(gc["thinkingConfig"], {"thinkingLevel": "LOW"})
+        self.assertEqual(gc["maxOutputTokens"], 8192)
+        self.assertLessEqual(gc["temperature"], 0.3)
+        self.assertNotIn("tools", body)
+
+    def test_success_writes_output_and_usage(self) -> None:
+        self.run_review(ok_resp())
+        self.assertEqual(json.loads((self.dir / "model_output.json").read_text(encoding="utf-8"))["summary"], "s")
+        self.assertEqual(json.loads((self.dir / "usage.json").read_text(encoding="utf-8")), {
+            "model": "gemini-3.8-flash", "input_tokens": 3100, "output_tokens": 900,
+            "thinking_tokens": 600, "total_tokens": 4600})
+
+    def test_usage_parsing_tolerates_junk(self) -> None:
+        u = gr.parse_usage({"usageMetadata": {"promptTokenCount": "x", "candidatesTokenCount": -1}}, "m")
+        self.assertEqual((u["input_tokens"], u["output_tokens"], u["thinking_tokens"]), (0, 0, 0))
+        self.assertEqual(gr.parse_usage(None, "m")["total_tokens"], 0)
+
+    def test_retry_once_honours_retry_after(self) -> None:
+        done, t = self.run_review(gr.GeminiHttpError(429, "slow down", retry_after=7), ok_resp())
+        self.assertTrue(done)
+        self.assertEqual((len(t.calls), self.sleeps), (2, [7.0]))
+
+    def test_retry_after_is_capped_and_default_backoff(self) -> None:
+        self.run_review(gr.GeminiHttpError(503, "x", retry_after=999), ok_resp())
+        self.run_review(gr.GeminiHttpError(500, "x"), ok_resp())
+        self.assertEqual(self.sleeps, [gr.MAX_RETRY_WAIT_S, 2.0])
+
+    def test_second_failure_gives_up(self) -> None:
+        done, t = self.run_review(gr.GeminiHttpError(503, "a"), gr.GeminiHttpError(503, "b"))
+        self.assertFalse(done)
+        self.assertEqual(len(t.calls), 2)
+        self.assertFalse((self.dir / "model_output.json").exists())
+
+    def test_non_retryable_error_not_retried(self) -> None:
+        done, t = self.run_review(gr.GeminiHttpError(400, "bad request"))
+        self.assertFalse(done)
+        self.assertEqual((len(t.calls), self.sleeps), (1, []))
+
+    def test_failure_modes_write_no_output(self) -> None:
+        cases = {
+            "no candidates": {"candidates": []},
+            "blocked prompt": {"promptFeedback": {"blockReason": "SAFETY"}},
+            "safety finish": {"candidates": [{"finishReason": "SAFETY"}]},
+            "max tokens": {"candidates": [{"content": {"parts": [{"text": "{\"summ"}]}, "finishReason": "MAX_TOKENS"}]},
+            "empty text": {"candidates": [{"content": {"parts": [{"text": "  "}]}, "finishReason": "STOP"}]},
+            "thought only": {"candidates": [{"content": {"parts": [{"text": "hmm", "thought": True}]}, "finishReason": "STOP"}]},
+        }
+        for name, resp in cases.items():
+            # stale output from a previous run must be removed too
+            (self.dir / "model_output.json").write_text("STALE", encoding="utf-8")
+            done, _ = self.run_review(resp)
+            self.assertFalse(done, name)
+            self.assertFalse((self.dir / "model_output.json").exists(), name)
+
+    def test_missing_input_file_fails_softly(self) -> None:
+        (self.dir / "pr.diff").unlink()
+        done, t = self.run_review()
+        self.assertFalse(done)
+        self.assertEqual(t.calls, [])
+
+    def test_block_reason_in_log_but_key_never_logged(self) -> None:
+        import contextlib
+        import io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.run_review(gr.GeminiHttpError(403, "API key not valid"))
+            self.run_review({"promptFeedback": {"blockReason": "SAFETY"}})
+        self.assertNotIn(self.KEY, buf.getvalue())
+        self.assertIn("blockReason=SAFETY", buf.getvalue())
+
+    def test_bad_model_id_rejected(self) -> None:
+        with self.assertRaises(SystemExit):
+            gr.call_gemini(FakeTransport(), "k", "../evil?x=1", {})  # type: ignore[arg-type]
+
+
+class FooterAndPostInputTests(unittest.TestCase):
+    USAGE = {"model": "gemini-3.8-flash", "input_tokens": 3100, "output_tokens": 900, "thinking_tokens": 600}
+
+    def test_footer_has_model_and_usage(self) -> None:
+        payload = gr.post_review(None, "o/r", 7, SHA, '{"summary":"ok","comments":[]}', {}, [],
+                                 model="gemini-3.8-flash", usage=self.USAGE)
+        self.assertIn("Gemini `gemini-3.8-flash` · 3.1k in / 900 out (600 thinking) · reviewed `aaaaaaa`", payload["body"])
+
+    def test_footer_on_failure_note_and_without_usage(self) -> None:
+        bad = gr.post_review(None, "o/r", 7, SHA, "", {}, [], model="gemini-3.8-flash", usage=self.USAGE)
+        self.assertIn("no usable output", bad["body"])
+        self.assertIn("3.1k in", bad["body"])
+        plain = gr.post_review(None, "o/r", 7, SHA, "", {}, [])
+        self.assertIn("_Gemini · reviewed `aaaaaaa`", plain["body"])
+
+    def test_format_tokens(self) -> None:
+        self.assertEqual([gr.format_tokens(x) for x in (0, 999, 1000, 10100, None, -1)], ["0", "999", "1.0k", "10.1k", "?", "?"])
+
+    def test_cmd_post_missing_input_file_means_no_usable_output(self) -> None:
+        import contextlib
+        import io
+        import os
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "valid_lines.json").write_text("{}", encoding="utf-8")
+            (Path(d) / "context.json").write_text("{}", encoding="utf-8")
+            env = {"REPOSITORY": "o/r", "PR_NUMBER": "7", "HEAD_SHA": SHA}
+            buf = io.StringIO()
+            with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(buf):
+                gr.main(["post", "--dir", d, "--dry-run"])
+            self.assertIn("no usable output", json.loads(buf.getvalue())["body"])
+            # and with a real input file + usage.json
+            (Path(d) / "model_output.json").write_text('{"summary":"fine","comments":[]}', encoding="utf-8")
+            (Path(d) / "usage.json").write_text(json.dumps(self.USAGE), encoding="utf-8")
+            buf = io.StringIO()
+            with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(buf):
+                gr.main(["post", "--dir", d, "--dry-run"])
+            body = json.loads(buf.getvalue())["body"]
+            self.assertIn("fine", body)
+            self.assertIn("gemini-3.8-flash", body)
+
+
 class EdgeValidationTests(unittest.TestCase):
     def test_validators(self) -> None:
         self.assertEqual(gr.validate_repo("netteNz/AI-103-Prep"), "netteNz/AI-103-Prep")
@@ -325,6 +502,28 @@ class EdgeValidationTests(unittest.TestCase):
                 gr.validate_pr_number(bad)
         self.assertEqual(gr.validate_pr_number("12"), 12)
 
+
+
+class CopilotRound3Tests(unittest.TestCase):
+    def test_thinking_config_by_family(self) -> None:
+        self.assertEqual(gr.thinking_config("gemini-3.8-flash"), {"thinkingLevel": "LOW"})
+        self.assertEqual(gr.thinking_config("gemini-3-flash-preview"), {"thinkingLevel": "LOW"})
+        self.assertEqual(gr.thinking_config("gemini-2.5-pro"), {"thinkingBudget": 1024})
+        self.assertIsNone(gr.thinking_config("gemma-3-27b-it"))
+        body = gr.build_request("s", "{}", "d", "gemini-2.5-flash")
+        self.assertNotIn("thinkingLevel", json.dumps(body))
+        self.assertNotIn("thinkingConfig", gr.build_request("s", "{}", "d", "learnlm-2.0")["generationConfig"])
+
+    def test_retry_after_forms(self) -> None:
+        self.assertEqual(gr.parse_retry_after("7"), 7.0)
+        self.assertEqual(gr.parse_retry_after("-3"), 0.0)
+        self.assertIsNone(gr.parse_retry_after(None))
+        self.assertIsNone(gr.parse_retry_after("soon"))
+        now = 1_800_000_000.0  # fixed clock
+        date = __import__("email.utils").utils.formatdate(now + 12, usegmt=True)
+        self.assertAlmostEqual(gr.parse_retry_after(date, now=now), 12.0, delta=1.0)
+        past = __import__("email.utils").utils.formatdate(now - 60, usegmt=True)
+        self.assertEqual(gr.parse_retry_after(past, now=now), 0.0)
 
 if __name__ == "__main__":
     unittest.main()
