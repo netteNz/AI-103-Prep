@@ -1,0 +1,106 @@
+name: Gemini PR Review
+
+# --- repo-specific ---------------------------------------------------------
+# Everything that is specific to this repo lives in this block (plus the
+# EXCLUDED_PATHS env on the context step below). Keep the two in sync.
+# paths-ignore skips the run ONLY when every changed file matches, i.e. a PR
+# touching nothing but the vendored MS Learn labs. Mixed PRs still run, and the
+# prompt tells Gemini to ignore the excluded paths (see EXCLUDED_PATHS).
+on:
+  # pull_request (NOT pull_request_target): the job runs with the PR's own
+  # read-scoped token and can't be handed repo secrets by a fork's code.
+  # pull_request_target would run with secrets against attacker-controlled input.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - 'mslearn-ai-agents/**'
+      - 'mslearn-ai-studio/**'
+# --- end repo-specific -----------------------------------------------------
+
+# Deny everything by default; the job opts in to what it needs.
+permissions: {}
+
+# One review at a time per PR; a new push cancels the stale in-flight review.
+concurrency:
+  group: gemini-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Skip drafts, and fork PRs (secrets aren't exposed to forks anyway, so the
+    # run would only fail; skipping keeps the checks list clean).
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read        # checkout
+      pull-requests: write  # post the review via the GitHub MCP server
+    steps:
+      - name: Checkout
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6
+        with:
+          # Gemini runs with the token in env; don't also leave it in .git/config.
+          persist-credentials: false
+
+      - name: Write review context
+        env:
+          # --- repo-specific --- space-separated path prefixes Gemini must not review
+          EXCLUDED_PATHS: 'mslearn-ai-agents/ mslearn-ai-studio/'
+          # Values reach jq via env vars, never by interpolating ${{ }} into the
+          # script body, so a crafted value can't inject shell/jq code.
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p .gemini
+          jq -n '{
+            repository: env.REPOSITORY,
+            pull_request_number: (env.PR_NUMBER | tonumber),
+            excluded_paths: (env.EXCLUDED_PATHS | split(" ") | map(select(length > 0)))
+          }' > .gemini/context.json
+
+      - name: Run Gemini PR review
+        # Pinned to a commit SHA (v0.1.22), not the floating v0 tag.
+        uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # Expanded by Gemini CLI inside settings.json (${GITHUB_TOKEN}) and
+          # handed to the MCP server container.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Headless CI: the workspace is the fresh checkout, so trust it.
+          GEMINI_CLI_TRUST_WORKSPACE: 'true'
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          gemini_model: ${{ vars.GEMINI_MODEL }} # empty => action default
+          github_pr_number: ${{ github.event.pull_request.number }}
+          workflow_name: gemini-review
+          # No `extensions:` input on purpose: Google's example installs an
+          # unpinned extension from a GitHub URL (supply-chain risk). Our prompt
+          # is a repo-local custom command instead.
+          # The command is named repo-pr-review, NOT gemini-review: the action's
+          # "Install Custom Commands" step copies its own .gemini commands
+          # (including a gemini-review.toml) over the workspace, which would
+          # silently replace ours.
+          prompt: '/repo-pr-review'
+          settings: |-
+            {
+              "model": { "maxSessionTurns": 25 },
+              "tools": { "core": [] },
+              "mcpServers": {
+                "github": {
+                  "command": "docker",
+                  "args": [
+                    "run", "-i", "--rm",
+                    "-e", "GITHUB_PERSONAL_ACCESS_TOKEN",
+                    "ghcr.io/github/github-mcp-server:v0.27.0"
+                  ],
+                  "includeTools": [
+                    "pull_request_read",
+                    "pull_request_review_write",
+                    "add_comment_to_pending_review"
+                  ],
+                  "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}" }
+                }
+              }
+            }
