@@ -1,0 +1,83 @@
+# Python environments, bytecode and build artifacts
+.venv/
+.venv-*/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Tests, coverage and tooling
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+.ipynb_checkpoints/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.template
+!.env.sample
+.envrc
+secrets/
+secrets.json
+credentials.json
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Azure CLI, azd, Functions and local storage emulator
+.azure/
+.azd/
+local.settings.json
+local.settings.*.json
+!local.settings.example.json
+.python_packages/
+__azurite_db*
+__blobstorage__/
+__queuestorage__/
+
+# Local lab inputs, model caches and generated results
+**/data/raw/
+**/data/private/
+**/data/local/
+outputs/
+artifacts/
+eval-results/
+traces/
+**/.promptflow/.runs/
+.mlflow/
+mlruns/
+.cache/
+.chroma/
+chroma_db/
+*.log
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Infrastructure state and local parameter values
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.local.bicepparam
+*.parameters.local.json
+
+# Editor and OS files (keep shared VS Code tasks and extensions)
+**/.vscode/settings.json
+**/.vscode/launch.json
+**/.vscode/*.local.json
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
