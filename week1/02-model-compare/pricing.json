@@ -1,0 +1,12 @@
+{
+  "source": "Azure Retail Prices API (https://prices.azure.com/api/retail/prices), serviceName 'Foundry Models', productName 'Azure OpenAI GPT5', armRegionName eastus2, Global Standard meters ('5.4 inp Gl', '5.4 cd inp Gl', '5.4 opt Gl', '5.4 mini Inp Gl', '5.4 mini cd Inp Gl', '5.4 mini Opt Gl'), effectiveStartDate 2026-03-01",
+  "as_of": "2026-12-19",
+  "currency": "USD",
+  "unit": "per 1M tokens",
+  "notes": "Standard (non-batch, non-priority, short-context) Global Standard list prices. model-router is null: no standalone router meter was found (router bills the underlying model chosen); cost for router calls is computed from the resolved response.model via prefix match, and left blank if that model is not priced here.",
+  "models": {
+    "gpt-5.4": {"input_per_1m": 2.5, "cached_input_per_1m": 0.25, "output_per_1m": 15.0},
+    "gpt-5.4-mini": {"input_per_1m": 0.75, "cached_input_per_1m": 0.075, "output_per_1m": 4.5},
+    "model-router": null
+  }
+}
