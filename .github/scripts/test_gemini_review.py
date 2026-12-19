@@ -503,5 +503,27 @@ class EdgeValidationTests(unittest.TestCase):
         self.assertEqual(gr.validate_pr_number("12"), 12)
 
 
+
+class CopilotRound3Tests(unittest.TestCase):
+    def test_thinking_config_by_family(self) -> None:
+        self.assertEqual(gr.thinking_config("gemini-3.8-flash"), {"thinkingLevel": "LOW"})
+        self.assertEqual(gr.thinking_config("gemini-3-flash-preview"), {"thinkingLevel": "LOW"})
+        self.assertEqual(gr.thinking_config("gemini-2.5-pro"), {"thinkingBudget": 1024})
+        self.assertIsNone(gr.thinking_config("gemma-3-27b-it"))
+        body = gr.build_request("s", "{}", "d", "gemini-2.5-flash")
+        self.assertNotIn("thinkingLevel", json.dumps(body))
+        self.assertNotIn("thinkingConfig", gr.build_request("s", "{}", "d", "learnlm-2.0")["generationConfig"])
+
+    def test_retry_after_forms(self) -> None:
+        self.assertEqual(gr.parse_retry_after("7"), 7.0)
+        self.assertEqual(gr.parse_retry_after("-3"), 0.0)
+        self.assertIsNone(gr.parse_retry_after(None))
+        self.assertIsNone(gr.parse_retry_after("soon"))
+        now = 1_800_000_000.0  # fixed clock
+        date = __import__("email.utils").utils.formatdate(now + 12, usegmt=True)
+        self.assertAlmostEqual(gr.parse_retry_after(date, now=now), 12.0, delta=1.0)
+        past = __import__("email.utils").utils.formatdate(now - 60, usegmt=True)
+        self.assertEqual(gr.parse_retry_after(past, now=now), 0.0)
+
 if __name__ == "__main__":
     unittest.main()

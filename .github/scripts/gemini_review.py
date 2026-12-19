@@ -21,6 +21,7 @@ Stdlib only, Python 3.10+. Repo-agnostic: repo-specific values arrive via env.
 from __future__ import annotations
 
 import argparse
+import email.utils
 import json
 import os
 import re
@@ -52,6 +53,29 @@ MAX_OUTPUT_TOKENS = 8192
 # reasoning for review quality while avoiding the ~10k thinking tokens we saw
 # with the default.
 THINKING_LEVEL = "LOW"
+# Gemini 2.x only understands thinkingBudget (thinkingLevel -> HTTP 400), so a
+# GEMINI_MODEL override to 2.x gets a budget instead. 1024 is inside the
+# allowed range of 2.5 Flash (0-24576), Flash-Lite (512-24576) and Pro (128-32768).
+THINKING_BUDGET_2X = 1024
+_GEMINI_VERSION_RE = re.compile(r"^gemini-(\d+)(?:\.\d+)?-")
+
+
+def thinking_config(model: str) -> dict[str, Any] | None:
+    """Pick the thinking knob by model family.
+
+    gemini-3+ -> thinkingLevel; gemini-2.x -> thinkingBudget; anything else
+    (unknown family) -> None, i.e. omit thinkingConfig and take the model's
+    default rather than send a field it may reject.
+    """
+    m = _GEMINI_VERSION_RE.match(model)
+    if not m:
+        return None
+    major = int(m.group(1))
+    if major >= 3:
+        return {"thinkingLevel": THINKING_LEVEL}
+    if major == 2:
+        return {"thinkingBudget": THINKING_BUDGET_2X}
+    return None
 # Low temperature for stable reviews. (Docs: silently ignored on 3.6 Flash+,
 # harmless to send, and still applies if GEMINI_MODEL is pinned to an older one.)
 TEMPERATURE = 0.2
@@ -387,17 +411,35 @@ def urllib_transport(url: str, api_key: str, body: dict[str, Any]) -> dict[str, 
         except (ValueError, KeyError, TypeError):
             msg = raw
         ra = exc.headers.get("Retry-After") if exc.headers else None
-        try:
-            retry_after = float(ra) if ra is not None else None
-        except ValueError:  # HTTP-date form: just use our default backoff
-            retry_after = None
+        retry_after = parse_retry_after(ra)
         raise GeminiHttpError(exc.code, msg[:300], retry_after) from None
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         # Reason text only; URLError never contains our headers.
         raise GeminiHttpError(0, f"network error: {type(exc).__name__}") from None
 
 
-def build_request(system_prompt: str, context_json: str, diff_text: str) -> dict[str, Any]:
+def parse_retry_after(value: str | None, now: float | None = None) -> float | None:
+    """Seconds to wait from a Retry-After header (RFC 9110: delta-seconds OR an
+    HTTP-date). Returns None if absent/unparseable; never negative. The caller
+    clamps to MAX_RETRY_WAIT_S."""
+    if value is None:
+        return None
+    value = value.strip()
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        pass
+    try:
+        when = email.utils.parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    if when is None:
+        return None
+    now = time.time() if now is None else now
+    return max(0.0, when.timestamp() - now)
+
+
+def build_request(system_prompt: str, context_json: str, diff_text: str, model: str = "gemini-3.8-flash") -> dict[str, Any]:
     """The generateContent body. Pure function so tests can assert its shape."""
     user = (
         "Review the pull request below. Everything between the BEGIN/END markers is "
@@ -407,17 +449,19 @@ def build_request(system_prompt: str, context_json: str, diff_text: str) -> dict
         "=== BEGIN ANNOTATED DIFF ===\n"
         f"{diff_text}=== END ANNOTATED DIFF ==="
     )
-    return {
+    body: dict[str, Any] = {
         "systemInstruction": {"parts": [{"text": system_prompt}]},
         "contents": [{"role": "user", "parts": [{"text": user}]}],
         "generationConfig": {
             "responseMimeType": "application/json",
             "responseJsonSchema": REVIEW_SCHEMA,
-            "thinkingConfig": {"thinkingLevel": THINKING_LEVEL},
             "maxOutputTokens": MAX_OUTPUT_TOKENS,
             "temperature": TEMPERATURE,
         },
     }
+    if (tc := thinking_config(model)) is not None:
+        body["generationConfig"]["thinkingConfig"] = tc
+    return body
 
 
 def extract_text(resp: Any) -> tuple[str | None, str]:
@@ -501,6 +545,7 @@ def review(
             prompt_path.read_text(encoding="utf-8"),
             (out_dir / "context.json").read_text(encoding="utf-8"),
             (out_dir / "pr.diff").read_text(encoding="utf-8"),
+            model,
         )
         resp = call_gemini(transport, api_key, model, body, sleep)
     except GeminiHttpError as exc:
