@@ -1,0 +1,11 @@
+# Upper bounds: openai marks client.evals deprecated (OpenAI-hosted Evals shut down 2026-11-30);
+# Foundry still serves the API, but a future major could drop the client methods run_eval.py uses.
+azure-ai-projects>=2.12,<3
+azure-identity>=1.27,<2
+openai>=3.74,<4
+python-dotenv
+pydantic
+
+# dev
+pytest
+ruff
