@@ -1,37 +1,36 @@
 name: Gemini PR Review
 
-# --- repo-specific ---------------------------------------------------------
-# Everything that is specific to this repo lives in this block (plus the
-# EXCLUDED_PATHS env on the context step below). Keep the two in sync.
-# paths-ignore skips the run ONLY when every changed file matches, i.e. a PR
-# touching nothing but the vendored MS Learn labs. Mixed PRs still run, and the
-# prompt tells Gemini to ignore the excluded paths (see EXCLUDED_PATHS).
+# On-demand only (quota control): runs when a trusted user comments "@gemini"
+# on a PR. Repo-specific values live in EXCLUDED_PATHS on the context step.
+#
+# issue_comment notes:
+# - It always runs the workflow file from the DEFAULT branch, so changes to this
+#   file only take effect after merging to main.
+# - checkout gets the default branch, not the PR head: no PR code is executed.
+#   Gemini reads the PR diff through the GitHub API only.
+# - It runs WITH repo secrets for any commenter, including on fork PRs, so the
+#   author_association gate below is the security boundary. Do not remove it.
 on:
-  # pull_request (NOT pull_request_target): the job runs with the PR's own
-  # read-scoped token and can't be handed repo secrets by a fork's code.
-  # pull_request_target would run with secrets against attacker-controlled input.
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore:
-      - 'mslearn-ai-agents/**'
-      - 'mslearn-ai-studio/**'
-# --- end repo-specific -----------------------------------------------------
+  issue_comment:
+    types: [created]
 
 # Deny everything by default; the job opts in to what it needs.
 permissions: {}
 
-# One review at a time per PR; a new push cancels the stale in-flight review.
-concurrency:
-  group: gemini-review-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
   review:
-    # Skip drafts, and fork PRs (secrets aren't exposed to forks anyway, so the
-    # run would only fail; skipping keeps the checks list clean).
+    # PR comments only (issue_comment also fires for plain issues), must mention
+    # @gemini, and the commenter must be trusted. The comment text itself is NOT
+    # passed to the model (avoids prompt injection via the trigger comment).
     if: >-
-      github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.issue.pull_request &&
+      contains(github.event.comment.body, '@gemini') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    # Job-level (not workflow-level) so unrelated comments, whose job is
+    # skipped, can't cancel an in-flight review. A repeat @gemini replaces it.
+    concurrency:
+      group: gemini-review-${{ github.event.issue.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -51,7 +50,7 @@ jobs:
           # Values reach jq via env vars, never by interpolating ${{ }} into the
           # script body, so a crafted value can't inject shell/jq code.
           REPOSITORY: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ github.event.issue.number }}
         run: |
           mkdir -p .gemini
           jq -n '{
@@ -73,7 +72,7 @@ jobs:
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           gemini_model: ${{ vars.GEMINI_MODEL }} # empty => action default
-          github_pr_number: ${{ github.event.pull_request.number }}
+          github_pr_number: ${{ github.event.issue.number }}
           workflow_name: gemini-review
           # No `extensions:` input on purpose: Google's example installs an
           # unpinned extension from a GitHub URL (supply-chain risk). Our prompt
