@@ -1,13 +1,20 @@
 name: Gemini PR Review
 
 # On-demand only (quota control): runs when a trusted user comments "@gemini"
-# on a PR. Repo-specific values live in EXCLUDED_PATHS on the context step.
+# on a PR.
+#
+# Architecture: the model has NO tools and NO token. A script (prepare) fetches
+# the PR diff from the GitHub API and writes it to files; Gemini reads those
+# files and prints one JSON object; a second script call (post) validates that
+# JSON and posts a single COMMENT review. Prompt injection in a diff can
+# therefore only affect review *text*, never which PR is touched or the review
+# event. Logic lives in .github/scripts/gemini_review.py (stdlib only, tested).
 #
 # issue_comment notes:
 # - It always runs the workflow file from the DEFAULT branch, so changes to this
 #   file only take effect after merging to main.
 # - checkout gets the default branch, not the PR head: no PR code is executed.
-#   Gemini reads the PR diff through the GitHub API only.
+#   The PR diff is read through the GitHub API only.
 # - It runs WITH repo secrets for any commenter, including on fork PRs, so the
 #   author_association gate below is the security boundary. Do not remove it.
 on:
@@ -35,44 +42,50 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read        # checkout
-      pull-requests: write  # post the review via the GitHub MCP server
+      pull-requests: write  # post the review (only the `post` step sees the token)
+    env:
+      # --- repo-specific --- space-separated path prefixes (whole path
+      # segments) that are never sent to the model nor commented on.
+      EXCLUDED_PATHS: 'mslearn-ai-agents/ mslearn-ai-studio/'
+      # --- end repo-specific ---
     steps:
       - name: Checkout
         uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6
         with:
-          # Gemini runs with the token in env; don't also leave it in .git/config.
+          # No later step needs git credentials; don't leave the token in .git/config.
           persist-credentials: false
 
-      - name: Write review context
+      - name: Prepare review input
+        id: prepare
+        # All values reach the script through env vars, never by interpolating
+        # ${{ }} into the shell text, so a crafted value can't inject commands.
         env:
-          # --- repo-specific --- space-separated path prefixes Gemini must not review
-          EXCLUDED_PATHS: 'mslearn-ai-agents/ mslearn-ai-studio/'
-          # Values reach jq via env vars, never by interpolating ${{ }} into the
-          # script body, so a crafted value can't inject shell/jq code.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.issue.number }}
-        run: |
-          mkdir -p .gemini
-          jq -n '{
-            repository: env.REPOSITORY,
-            pull_request_number: (env.PR_NUMBER | tonumber),
-            excluded_paths: (env.EXCLUDED_PATHS | split(" ") | map(select(length > 0)))
-          }' > .gemini/context.json
+        # Writes .gemini/review/{pr.diff,context.json,valid_lines.json} and the
+        # outputs `skip` and `head_sha` (the commit the diff is pinned to).
+        # .gemini/ must stay un-gitignored: the CLI's @{...} injection skips
+        # gitignored files.
+        run: python3 .github/scripts/gemini_review.py prepare
 
       - name: Run Gemini PR review
+        id: gemini
+        if: steps.prepare.outputs.skip != 'true'
         # Pinned to a commit SHA (v0.1.22), not the floating v0 tag.
         uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
         env:
+          # Deliberately NO GITHUB_TOKEN here: the model process has no GitHub access.
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          # Expanded by Gemini CLI inside settings.json (${GITHUB_TOKEN}) and
-          # handed to the MCP server container.
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Headless CI: the workspace is the fresh checkout, so trust it.
           GEMINI_CLI_TRUST_WORKSPACE: 'true'
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           gemini_model: ${{ vars.GEMINI_MODEL }} # empty => action default
-          github_pr_number: ${{ github.event.issue.number }}
+          # Pin the CLI (the action defaults to npm `latest`). The empty
+          # tools.core => "no tools" behaviour below was verified at this tag
+          # (packages/core/src/config/config.ts); re-verify before bumping.
+          gemini_cli_version: '0.74.1'
           workflow_name: gemini-review
           # No `extensions:` input on purpose: Google's example installs an
           # unpinned extension from a GitHub URL (supply-chain risk). Our prompt
@@ -82,24 +95,45 @@ jobs:
           # (including a gemini-review.toml) over the workspace, which would
           # silently replace ours.
           prompt: '/repo-pr-review'
+          # The model gets no tools at all (belt and braces):
+          # - tools.core is an allowlist; [] is truthy, so no built-in tool is
+          #   registered AND a catch-all DENY policy rule is added.
+          # - tools.exclude additionally removes every built-in tool by name, in
+          #   case a future CLI version changes how an empty allowlist is read.
+          #   (update_topic / complete_task are internal bookkeeping tools with no
+          #   I/O and are left alone.)
+          # - No mcpServers. The diff arrives via @{...} prompt injection, which
+          #   the CLI performs itself, not through a tool.
+          # maxSessionTurns is low: with no tools there is nothing to loop on.
           settings: |-
             {
-              "model": { "maxSessionTurns": 25 },
-              "tools": { "core": [] },
-              "mcpServers": {
-                "github": {
-                  "command": "docker",
-                  "args": [
-                    "run", "-i", "--rm",
-                    "-e", "GITHUB_PERSONAL_ACCESS_TOKEN",
-                    "ghcr.io/github/github-mcp-server:v0.27.0"
-                  ],
-                  "includeTools": [
-                    "pull_request_read",
-                    "pull_request_review_write",
-                    "add_comment_to_pending_review"
-                  ],
-                  "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}" }
-                }
+              "model": { "maxSessionTurns": 5 },
+              "tools": {
+                "core": [],
+                "exclude": [
+                  "run_shell_command", "write_file", "replace",
+                  "read_file", "read_many_files", "list_directory",
+                  "glob", "grep_search", "web_fetch", "google_web_search",
+                  "write_todos", "get_internal_docs", "activate_skill",
+                  "ask_user", "enter_plan_mode", "exit_plan_mode",
+                  "read_mcp_resource", "list_mcp_resources", "invoke_agent",
+                  "tracker_create_task", "tracker_update_task", "tracker_get_task",
+                  "tracker_list_tasks", "tracker_add_dependency", "tracker_visualize"
+                ]
               }
             }
+
+      - name: Post review
+        # Also runs when the Gemini step failed (not cancelled), so the PR gets
+        # a note instead of silence; an empty output takes the "no usable
+        # output" path in the script. Skipped if there was nothing to review.
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.prepare.outputs.skip != 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          HEAD_SHA: ${{ steps.prepare.outputs.head_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # Model output is untrusted free text: env var only, never in `run:`.
+          GEMINI_OUTPUT: ${{ steps.gemini.outputs.summary }}
+        run: python3 .github/scripts/gemini_review.py post
