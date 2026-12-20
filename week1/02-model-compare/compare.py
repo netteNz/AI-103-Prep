@@ -69,6 +69,8 @@ def call_streaming(client, target: str, query: str, max_out: int, effort: str | 
         elif ev.type in ("response.failed", "error"):
             raise RuntimeError(f"stream {ev.type}: {getattr(ev, 'message', None) or ev}")
     total = (time.perf_counter() - start) * 1000
+    if final is None:  # stream closed without a terminal event: record as a failed call, don't crash the run
+        raise RuntimeError("stream ended without response.completed/response.incomplete")
     return final, ttft, total
 
 
