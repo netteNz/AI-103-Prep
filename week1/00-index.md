@@ -21,6 +21,10 @@ Scope: skip portal-intro labs (already known); focus on what's new/GA plus AI-10
 | Responsible AI instrumentation, safety evaluations | [[03-cloud-eval/notes]] |
 | Monitor model performance | [[03-cloud-eval/notes]], [[02-model-compare/notes]] |
 
+## Concepts
+
+- [[concepts/control-plane-vs-data-plane|Control plane vs data plane]]: endpoints, role halves, the key bypass, `disableLocalAuth`
+
 ## Progress
 
 - [ ] Lab 1 — run `responses_basics.py`, fill Results (smoke run done by builder)
