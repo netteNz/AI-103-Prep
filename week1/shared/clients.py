@@ -8,10 +8,11 @@ from openai import OpenAI
 
 from .config import Settings
 
-# Scope used by AIProjectClient.get_openai_client() for the *project* /openai/v1 route.
-PROJECT_SCOPE = "https://ai.azure.com/.default"
-# Scope for the plain Azure OpenAI v1 route on the resource (https://<res>.openai.azure.com/openai/v1/).
-COGNITIVE_SCOPE = "https://cognitiveservices.azure.com/.default"
+# Entra audience for every /openai/v1 route: project (used by AIProjectClient.get_openai_client())
+# and resource (https://<res>.openai.azure.com/openai/v1/). Learn: "Tokens must be issued with scope
+# https://ai.azure.com/.default". The legacy https://cognitiveservices.azure.com audience is still
+# accepted on the resource route, but the project route requires ai.azure.com.
+FOUNDRY_SCOPE = "https://ai.azure.com/.default"
 
 
 def get_project_client(settings: Settings) -> AIProjectClient:
@@ -26,10 +27,10 @@ def get_openai_client(settings: Settings, project_client: AIProjectClient | None
 def get_plain_openai_client(settings: Settings) -> OpenAI:
     """Plain `openai.OpenAI` against the resource-level v1 endpoint, token provider as api_key.
 
-    Same Entra identity, different audience (cognitiveservices) and a different route
+    Same Entra identity and audience as the project client; only the route differs
     (no project scoping, so no project-level features like Evals / agents).
     """
-    token_provider = get_bearer_token_provider(DefaultAzureCredential(), COGNITIVE_SCOPE)
+    token_provider = get_bearer_token_provider(DefaultAzureCredential(), FOUNDRY_SCOPE)
     return OpenAI(
         base_url=f"https://{settings.account}.openai.azure.com/openai/v1/",
         api_key=token_provider,
