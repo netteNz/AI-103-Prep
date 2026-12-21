@@ -21,7 +21,8 @@ Back: [[00-index]] · Related: [[01-keyless-client/notes|Lab 1]] · [[00-index#P
 | Entra token audience | `https://management.azure.com` | `https://ai.azure.com` (Foundry / v1 OpenAI route) |
 | Other credential | none, ARM is Entra-only | **API key** (`api-key` header), unless `disableLocalAuth=true` |
 | Role half evaluated | `actions` / `notActions` | `dataActions` / `notDataActions` |
-| ARM features applied | RBAC, **Azure Policy**, **resource locks**, **Activity Log** | none of those by default. Policy only via RP modes (preview) |
+| RBAC enforcement | ARM checks `actions` before forwarding to the resource provider | the service's own endpoint checks `dataActions` on Entra tokens (keys skip this check) |
+| Other ARM features | **Azure Policy**, **resource locks**, **Activity Log** | not applied by default. Policy only via RP modes (preview) |
 | Audit | Activity Log (free, automatic) | Resource logs via **diagnostic settings** → Log Analytics (opt-in, paid ingestion) |
 | Network controls | ARM is public (Private Link for ARM management is a separate feature) | Firewall / `publicNetworkAccess` / private endpoints on the resource |
 | Availability | ARM outage = can't change resources | **keeps working** during an ARM outage |
@@ -123,7 +124,11 @@ Note Learn's edge case: principals with `accounts/AIServices/agents/write` can i
 > No. The gateway caches config, and propagation can take up to several hours. Also regenerate both keys, and verify by expecting a 401 with the old key.
 
 > [!question]- Q3. Which single control stops *every* principal, including Owners, from using keys on all AI Services accounts in a subscription, including future ones?
-> Azure Policy *"Azure AI Services resources should have key access disabled"* with a Deny effect (or Modify) at subscription or management-group scope. A per-resource flag doesn't cover future resources, and RBAC can't stop an Owner.
+> No single control does both. Assign two policies at subscription or management-group scope:
+> - **New and updated accounts:** *"Azure AI Services resources should have key access disabled"* with **Deny** (it supports Audit, Deny and Disabled only). Deny blocks noncompliant ARM creates and updates. It doesn't change accounts that already exist, and it doesn't invalidate keys already issued.
+> - **Existing accounts:** a remediation policy plus a remediation task: *"Configure Azure AI Services resources to disable local key access"* (DeployIfNotExists) or *"Configure Cognitive Services accounts to disable local authentication methods"* (Modify). The task sets `disableLocalAuth=true`. Then wait for gateway propagation, and rotate keys if any leaked ([policy reference](https://learn.microsoft.com/azure/ai-services/policy-reference)).
+>
+> RBAC can't stop an Owner, but an Owner at that scope can create a policy exemption. An exemption needs `exempt/Action` on the assignment itself ([exemption permissions](https://learn.microsoft.com/azure/governance/policy/concepts/exemption-structure#required-permissions)). Assigning at management-group scope keeps it out of reach of subscription-only Owners.
 
 > [!question]- Q4. Where do you look to find out whether someone retrieved the account keys last week, and where to find who sent a specific prompt?
 > Activity Log for `listKeys` (control plane, recorded automatically). Diagnostic settings → Log Analytics resource logs for request-level data (data plane, only if it was configured beforehand).
