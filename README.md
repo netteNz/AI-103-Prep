@@ -7,7 +7,7 @@ My Python experiments and study notes for **AI-103 — Developing AI Apps and Ag
 - [ ] Deploy a model in Microsoft Foundry and call it from Python using Microsoft Entra ID.
 - [ ] Compare two models on the same prompts for quality, latency, and token usage.
 - [ ] Configure content filters and trace a request in Application Insights.
-- [ ] Build an agent that asks for approval before calling a tool.
+- [x] Build an agent that asks for approval before calling a tool. ([notes](week2/01-chart-analyst/notes.md))
 - [ ] Compare keyword, vector, and hybrid search for a RAG application.
 - [ ] Extract invoice fields and verify them against the source document.
 - [ ] Generate image descriptions and answer questions about visual content.

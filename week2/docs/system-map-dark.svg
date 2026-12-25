@@ -1,0 +1,284 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 976" width="1280" height="976" role="img" aria-labelledby="t d">
+  <title id="t">tradeview-analyst system map</title>
+  <desc id="d">Four zones: Azure, the agent client on your PC, TradeView on the same PC, and internet market data. The agent client sends each question to a Foundry agent, runs the tool calls the model asks for against TradeView over loopback, and posts the results back. Foundry never calls TradeView directly. Planned lab additions are dashed.</desc>
+  <defs>
+    <marker id="aL" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M 1 1 L 10 5 L 1 9 z"/></marker>
+    <marker id="aLs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M 9 1 L 0 5 L 9 9 z"/></marker>
+    <marker id="aH" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M 1 1 L 10 5 L 1 9 z"/></marker>
+    <marker id="aHs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M 9 1 L 0 5 L 9 9 z"/></marker>
+    <marker id="aP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M 1 1 L 10 5 L 1 9 z"/></marker>
+    <marker id="aPs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M 9 1 L 0 5 L 9 9 z"/></marker>
+  </defs>
+  <style id="theme">
+svg { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+.title { font-size: 22px; font-weight: 600; }
+.sub { font-size: 13px; font-weight: 400; }
+.zt { font-size: 11px; font-weight: 600; letter-spacing: 0.9px; }
+.h { font-size: 14px; font-weight: 600; }
+.hs { font-size: 12px; font-weight: 600; }
+.b { font-size: 12px; font-weight: 400; }
+.s { font-size: 11px; font-weight: 400; }
+.m { font-size: 11px; font-weight: 400; font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; }
+.c { font-size: 11px; font-weight: 400; font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; }
+.hr { font-size: 11px; font-weight: 600; font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; }
+.lbl { font-size: 11px; font-weight: 600; }
+.lblp { font-size: 11px; font-weight: 600; }
+.lblh { font-size: 11px; font-weight: 600; }
+.stepn { font-size: 10.5px; font-weight: 700; }
+.gapn { font-size: 10px; font-weight: 700; }
+.tagt { font-size: 9.5px; font-weight: 600; letter-spacing: 0.4px; }
+.rem { font-size: 9.5px; font-weight: 700; }
+.gap { font-weight: 700; }
+.z1, .z2, .z3, .z4, .z3i { stroke-width: 1; }
+.box, .cell, .panel, .sw, .badge-rem, .div { stroke-width: 1; }
+.plan { stroke-width: 1.2; stroke-dasharray: 4 4; }
+.live, .hot, .pl { fill: none; stroke-linejoin: round; }
+.live { stroke-width: 1.5; }
+.hot { stroke-width: 2.25; }
+.pl { stroke-width: 1.4; stroke-dasharray: 4 4; }
+.bg { fill: #0c0f14; }
+.title, .h, .hs { fill: #eef1f6; }
+.b { fill: #b4bdcb; }
+.sub, .s { fill: #8b96a6; }
+.m, .c, .hr { fill: #c3ccda; }
+.z1 { fill: #0f1722; stroke: #21344d; }
+.zt1 { fill: #7ab7ff; }
+.z2 { fill: #14131f; stroke: #322c50; }
+.zt2 { fill: #b9a5ff; }
+.z3 { fill: #1b131a; stroke: #4a2c41; }
+.zt3 { fill: #f0a3cb; }
+.z3i { fill: #221820; stroke: #5c3a52; }
+.zt3i { fill: #f0a3cb; }
+.z4 { fill: #13171c; stroke: #2c3541; }
+.zt4 { fill: #a9b8cb; }
+.box { fill: #1a2029; stroke: #303947; }
+.cell { fill: #232b36; stroke: #232b36; }
+.plan { fill: #12161d; stroke: #5b6678; }
+.panel { fill: #11151b; stroke: #11151b; }
+.div { stroke: #28303c; }
+.live { stroke: #95a1b3; }
+.hot { stroke: #5fe0b7; }
+.pl { stroke: #7d889a; }
+#aL path, #aLs path { fill: #95a1b3; }
+#aH path, #aHs path { fill: #5fe0b7; }
+#aP path, #aPs path { fill: #7d889a; }
+.lbl { fill: #ced6e2; }
+.lblp { fill: #9aa5b6; }
+.lblh { fill: #8cebcb; }
+.step { fill: #5fe0b7; }
+.stepn { fill: #06251b; }
+.gap { fill: #ffb454; }
+.gapb { fill: #ffb454; }
+.gapn { fill: #2b1a00; }
+.tag { fill: #2a323e; }
+.tagt { fill: #b4bdcb; }
+.badge-rem { fill: #3a1518; stroke: #ff9a9a; }
+.rem { fill: #ff9a9a; }
+</style>
+  <rect rx="16" ry="16" class="bg" x="0" y="0" width="1280" height="976"/>
+
+  <!-- Header and legend -->
+  <text class="title" x="32" y="50">tradeview-analyst</text>
+  <text class="sub" x="32" y="74">Foundry never calls TradeView. The model asks for a tool, your PC runs it and posts the result back.</text>
+  <path class="hot" d="M 806 46 H 838" marker-end="url(#aH)"/>
+  <text class="s" x="846" y="50">one chat turn</text>
+  <path class="live" d="M 934 46 H 966" marker-end="url(#aL)"/>
+  <text class="s" x="974" y="50">built</text>
+  <path class="pl" d="M 1018 46 H 1050" marker-end="url(#aP)"/>
+  <text class="s" x="1058" y="50">planned, by lab</text>
+  <rect rx="7.5" ry="7.5" class="gapb" x="1156" y="38" width="26" height="15"/><text class="gapn" x="1169" y="49" text-anchor="middle">G1</text>
+  <text class="s" x="1190" y="50">open gap</text>
+
+  <!-- Zone 1: Azure -->
+  <rect rx="14" ry="14" id="z1" class="z1" x="32" y="102" width="1216" height="208"/>
+  <text class="zt zt1" x="48" y="126">AZURE</text>
+
+  <rect rx="9" ry="9" id="b-entra" class="box" x="48" y="142" width="132" height="152"/>
+  <text class="h" x="64" y="166">Entra ID</text>
+  <text class="b" x="64" y="188">Issues tokens</text>
+  <text class="b" x="64" y="205">for Foundry</text>
+  <text class="s" x="64" y="228">No API keys</text>
+
+  <rect rx="9" ry="9" id="b-foundry" class="box" x="200" y="142" width="600" height="152"/>
+  <text class="h" x="216" y="166">Foundry project</text>
+  <rect rx="6" ry="6" id="c-agent" class="cell" x="216" y="180" width="181" height="46"/>
+  <text class="hs" x="228" y="199">Prompt agent</text>
+  <text class="s" x="228" y="215">instructions, tool schemas</text>
+  <rect rx="6" ry="6" id="c-conv" class="cell" x="409" y="180" width="181" height="46"/>
+  <text class="hs" x="421" y="199">Conversation</text>
+  <text class="s" x="421" y="215">kept after the run</text>
+  <rect rx="6" ry="6" id="c-model" class="cell" x="602" y="180" width="182" height="46"/>
+  <text class="hs" x="614" y="199">Model deployment</text>
+  <text class="m" x="614" y="215">gpt-5.4-mini</text>
+  <rect rx="9" ry="9" id="p-filter" class="plan" x="216" y="236" width="181" height="42"/>
+  <text class="b" x="228" y="261">Content filter</text>
+  <rect rx="7" ry="7" class="tag" x="347" y="250" width="40" height="14"/><text class="tagt" x="367" y="260.5" text-anchor="middle">LAB 3</text>
+  <rect rx="9" ry="9" id="p-evals" class="plan" x="409" y="236" width="181" height="42"/>
+  <text class="b" x="421" y="261">Evals and judge</text>
+  <rect rx="7" ry="7" class="tag" x="540" y="250" width="40" height="14"/><text class="tagt" x="560" y="260.5" text-anchor="middle">LAB 4</text>
+  <rect rx="9" ry="9" id="p-review" class="plan" x="602" y="236" width="182" height="42"/>
+  <text class="b" x="614" y="261">Reviewer agent</text>
+  <rect rx="7.5" ry="7.5" class="gapb" x="702" y="249.5" width="26" height="15"/><text class="gapn" x="715" y="260.5" text-anchor="middle">G2</text>
+  <rect rx="7" ry="7" class="tag" x="734" y="250" width="40" height="14"/><text class="tagt" x="754" y="260.5" text-anchor="middle">LAB 8</text>
+
+  <rect rx="9" ry="9" id="p-services" class="plan" x="820" y="142" width="412" height="152"/>
+  <text class="h" x="836" y="166">Services the labs add</text>
+  <rect rx="6" ry="6" id="c-insights" class="cell" x="836" y="180" width="120" height="98"/>
+  <text class="hs" x="848" y="201">App Insights</text>
+  <text class="s" x="848" y="219">agent traces</text>
+  <rect rx="7" ry="7" class="tag" x="848" y="254" width="40" height="14"/><text class="tagt" x="868" y="264.5" text-anchor="middle">LAB 3</text>
+  <rect rx="6" ry="6" id="c-search" class="cell" x="966" y="180" width="120" height="98"/>
+  <text class="hs" x="978" y="201">AI Search</text>
+  <text class="s" x="978" y="219">indicator docs</text>
+  <rect rx="7" ry="7" class="tag" x="978" y="254" width="40" height="14"/><text class="tagt" x="998" y="264.5" text-anchor="middle">LAB 5</text>
+  <rect rx="7.5" ry="7.5" class="gapb" x="1024" y="253.5" width="26" height="15"/><text class="gapn" x="1037" y="264.5" text-anchor="middle">G1</text>
+  <rect rx="6" ry="6" id="c-cu" class="cell" x="1096" y="180" width="120" height="98"/>
+  <text class="hs" x="1108" y="201">Content</text>
+  <text class="hs" x="1108" y="216">Understanding</text>
+  <text class="s" x="1108" y="234">PDF fields</text>
+  <rect rx="7" ry="7" class="tag" x="1108" y="254" width="40" height="14"/><text class="tagt" x="1128" y="264.5" text-anchor="middle">LAB 7</text>
+
+  <!-- Zone 2: agent client -->
+  <rect rx="14" ry="14" id="z2" class="z2" x="32" y="414" width="624" height="340"/>
+  <text class="zt zt2" x="48" y="739">YOUR PC · AGENT CLIENT</text>
+
+  <rect rx="9" ry="9" id="b-shared" class="box" x="48" y="430" width="132" height="128"/>
+  <text class="h" x="64" y="454">shared/</text>
+  <text class="m" x="64" y="476">config.py</text>
+  <text class="m" x="64" y="493">clients.py</text>
+  <text class="s" x="64" y="516">Reused from</text>
+  <text class="s" x="64" y="531">week 1</text>
+
+  <rect rx="9" ry="9" id="b-run" class="box" x="200" y="430" width="122" height="128"/>
+  <text class="h" x="216" y="454">run_agent</text>
+  <text class="b" x="216" y="476">Console chat</text>
+  <text class="b" x="216" y="493">Tool schemas</text>
+  <text class="b" x="216" y="510">Instructions</text>
+
+  <rect rx="9" ry="9" id="b-loop" class="box" x="350" y="430" width="150" height="128"/>
+  <text class="h" x="366" y="454">agent_loop</text>
+  <text class="b" x="366" y="476">Runs tool calls</text>
+  <text class="b" x="366" y="493">until an answer</text>
+  <text class="b" x="366" y="510">5 rounds at most</text>
+
+  <rect rx="9" ry="9" id="p-client" class="plan" x="520" y="430" width="120" height="128"/>
+  <text class="h" x="536" y="454">Lab code</text>
+  <text class="b" x="536" y="476">Trace export</text>
+  <text class="b" x="536" y="493">Eval script</text>
+  <text class="b" x="536" y="510">Doc search</text>
+  <text class="b" x="536" y="527">Chart image</text>
+  <rect rx="7.5" ry="7.5" class="gapb" x="606" y="516" width="26" height="15"/><text class="gapn" x="619" y="527" text-anchor="middle">G3</text>
+  <text class="b" x="536" y="544">PDF upload</text>
+
+  <rect rx="9" ry="9" id="b-user" class="box" x="48" y="608" width="208" height="106"/>
+  <text class="h" x="64" y="632">You</text>
+  <text class="b" x="64" y="654">Ask about a chart</text>
+  <text class="b" x="64" y="671">Answer y/N before a write</text>
+
+  <rect rx="9" ry="9" id="b-tools" class="box" x="276" y="608" width="364" height="106"/>
+  <text class="h" x="292" y="632">tradeview_tools</text>
+  <rect rx="6" ry="6" id="c-save" class="cell" x="292" y="644" width="160" height="56"/>
+  <text class="hr" x="304" y="664">save_preset</text>
+  <text class="s" x="304" y="683">writes a local JSON file</text>
+  <rect rx="6" ry="6" id="c-read" class="cell" x="464" y="644" width="160" height="56"/>
+  <text class="hr" x="476" y="664">get_snapshot</text>
+  <rect rx="7.5" ry="7.5" class="gapb" x="588" y="653" width="26" height="15"/><text class="gapn" x="601" y="664" text-anchor="middle">G4</text>
+  <text class="hr" x="476" y="683">list_presets</text>
+
+  <!-- Zone 3: TradeView -->
+  <rect rx="14" ry="14" id="z3" class="z3" x="750" y="414" width="240" height="340"/>
+  <text class="zt zt3" x="766" y="739">YOUR PC · TRADEVIEW</text>
+  <rect rx="9" ry="9" id="b-tv" class="box" x="766" y="430" width="208" height="284"/>
+  <text class="h" x="782" y="454">TradeView backend</text>
+  <text class="m" x="782" y="475">127.0.0.1:5000</text>
+  <text class="s" x="782" y="493">Auth off, live stream off</text>
+  <rect rx="6" ry="6" id="c-ds" class="cell" x="782" y="508" width="176" height="64"/>
+  <text class="hs" x="794" y="530">DataSource</text>
+  <text class="s" x="794" y="547">Bars cached 1 to 15 min</text>
+  <rect rx="6" ry="6" id="c-ie" class="cell" x="782" y="582" width="176" height="52"/>
+  <text class="hs" x="794" y="604">IndicatorEngine</text>
+  <text class="s" x="794" y="621">Values and signals</text>
+  <rect rx="6" ry="6" id="c-api" class="cell" x="782" y="644" width="176" height="56"/>
+  <text class="hr" x="794" y="664">/api/chart</text>
+  <text class="hr" x="794" y="683">/api/presets</text>
+
+  <!-- Zone 4: internet -->
+  <rect rx="14" ry="14" id="z4" class="z4" x="1074" y="414" width="174" height="272"/>
+  <text class="zt zt4" x="1090" y="671">INTERNET</text>
+  <rect rx="9" ry="9" id="b-yahoo" class="box" x="1090" y="430" width="142" height="102"/>
+  <text class="h" x="1106" y="454">Yahoo Finance</text>
+  <text class="b" x="1106" y="476">Stock bars</text>
+  <text class="b" x="1106" y="493">Crypto fallback</text>
+  <text class="s" x="1106" y="516">No key</text>
+  <rect rx="9" ry="9" id="b-alpaca" class="box" x="1090" y="544" width="142" height="102"/>
+  <text class="h" x="1106" y="568">Alpaca</text>
+  <text class="b" x="1106" y="590">Crypto bars</text>
+  <text class="s" x="1106" y="613">Keys optional</text>
+
+  <!-- Edges: supporting -->
+  <path class="live" d="M 114 430 V 294" marker-end="url(#aL)"/>
+  <text class="lbl" x="124" y="358">Entra token</text>
+  <text class="s" x="124" y="374">via az login</text>
+  <path class="live" d="M 250 430 V 294" marker-end="url(#aL)"/>
+  <text class="lbl" x="260" y="358">Create agent,</text>
+  <text class="lbl" x="260" y="374">delete on exit</text>
+  <path class="hot" d="M 322 500 H 350" marker-end="url(#aH)"/>
+  <path class="live" d="M 974 518 H 1090" marker-end="url(#aL)"/>
+  <text class="lbl" x="1032" y="509" text-anchor="middle">HTTPS</text>
+  <path class="live" d="M 974 564 H 1090" marker-end="url(#aL)"/>
+  <text class="lbl" x="1032" y="582" text-anchor="middle">HTTPS</text>
+
+  <!-- Edges: one chat turn -->
+  <path class="hot" d="M 228 608 V 558" marker-end="url(#aH)"/>
+  <path class="hot" d="M 370 294 V 430" marker-end="url(#aH)"/>
+  <path class="hot" d="M 470 430 V 294" marker-end="url(#aH)"/>
+  <path class="hot" d="M 425 558 V 608" marker-end="url(#aH)"/>
+  <path class="hot" d="M 640 672 H 766" marker-end="url(#aH)"/>
+  <circle class="step" cx="228" cy="584" r="9"/><text class="stepn" x="228" y="587.7" text-anchor="middle">1</text>
+  <text class="lblh" x="244" y="588">Question, y/N</text>
+  <circle class="step" cx="470" cy="386" r="9"/><text class="stepn" x="470" y="389.7" text-anchor="middle">2</text>
+  <text class="lblh" x="486" y="390">Question</text>
+  <circle class="step" cx="370" cy="340" r="9"/><text class="stepn" x="370" y="343.7" text-anchor="middle">3</text>
+  <text class="lblh" x="386" y="344">Tool call</text>
+  <circle class="step" cx="703" cy="672" r="9"/><text class="stepn" x="703" y="675.7" text-anchor="middle">4</text>
+  <text class="lblh" x="703" y="654" text-anchor="middle">HTTP GET</text>
+  <circle class="step" cx="470" cy="340" r="9"/><text class="stepn" x="470" y="343.7" text-anchor="middle">5</text>
+  <text class="lblh" x="486" y="344">Tool result</text>
+  <circle class="step" cx="370" cy="386" r="9"/><text class="stepn" x="370" y="389.7" text-anchor="middle">6</text>
+  <text class="lblh" x="386" y="390">Answer</text>
+  <text class="lblh" x="437" y="588">Writes need your yes first</text>
+
+  <!-- Edges: planned -->
+  <path class="pl" d="M 566 430 V 294" marker-end="url(#aP)"/>
+  <text class="lblp" x="576" y="344">Labs 4, 6</text>
+  <path class="pl" d="M 616 430 L 616 382 Q 616 372 626 372 L 1016 372 Q 1026 372 1026 362 L 1026 294" data-route="M 616 430 V 372 H 1026 V 294" marker-end="url(#aP)"/>
+  <text class="lblp" x="820" y="363" text-anchor="middle">Labs 3, 5, 7</text>
+
+  <!-- Notes -->
+  <rect rx="11" ry="11" id="n-turn" class="panel" x="32" y="778" width="392" height="166"/>
+  <text class="h" x="48" y="804">One chat turn</text>
+  <circle class="step" cx="56" cy="825" r="7.5"/><text class="stepn" x="56" y="828.7" text-anchor="middle">1</text><text class="b" x="74" y="829">You type a question in the console</text>
+  <circle class="step" cx="56" cy="845" r="7.5"/><text class="stepn" x="56" y="848.7" text-anchor="middle">2</text><text class="b" x="74" y="849">agent_loop sends it to the Foundry agent</text>
+  <circle class="step" cx="56" cy="865" r="7.5"/><text class="stepn" x="56" y="868.7" text-anchor="middle">3</text><text class="b" x="74" y="869">The model replies with a tool call, not an answer</text>
+  <circle class="step" cx="56" cy="885" r="7.5"/><text class="stepn" x="56" y="888.7" text-anchor="middle">4</text><text class="b" x="74" y="889">Your PC runs the tool against TradeView</text>
+  <circle class="step" cx="56" cy="905" r="7.5"/><text class="stepn" x="56" y="908.7" text-anchor="middle">5</text><text class="b" x="74" y="909">The result goes back to the same conversation</text>
+  <circle class="step" cx="56" cy="925" r="7.5"/><text class="stepn" x="56" y="928.7" text-anchor="middle">6</text><text class="b" x="74" y="929">The model answers, or repeats from step 3</text>
+
+  <rect rx="11" ry="11" id="n-gaps" class="panel" x="444" y="778" width="392" height="166"/>
+  <text class="h" x="460" y="804">Open gaps</text>
+  <rect rx="7.5" ry="7.5" class="gapb" x="460" y="817.5" width="26" height="15"/><text class="gapn" x="473" y="828.5" text-anchor="middle">G1</text><text class="b" x="496" y="829">Lab 5: search from the client or a Foundry tool?</text>
+  <rect rx="7.5" ry="7.5" class="gapb" x="460" y="837.5" width="26" height="15"/><text class="gapn" x="473" y="848.5" text-anchor="middle">G2</text><text class="b" x="496" y="849">Lab 8: who runs the reviewer, client or Foundry?</text>
+  <rect rx="7.5" ry="7.5" class="gapb" x="460" y="857.5" width="26" height="15"/><text class="gapn" x="473" y="868.5" text-anchor="middle">G3</text><text class="b" x="496" y="869">Lab 6: no source defined for the chart image</text>
+  <rect rx="7.5" ry="7.5" class="gapb" x="460" y="877.5" width="26" height="15"/><text class="gapn" x="473" y="888.5" text-anchor="middle">G4</text><text class="b" x="496" y="889">Agent isn't told if a bar is unfinished or a signal old</text>
+  <text class="s" x="460" y="912">Labs 1 and 2 passed live on 2026-12-25</text>
+  <text class="s" x="460" y="929">Read against TradeView a0411d8</text>
+
+  <rect rx="11" ry="11" id="n-trust" class="panel" x="856" y="778" width="392" height="166"/>
+  <text class="h" x="872" y="804">Trust boundaries</text>
+  <text class="b" x="872" y="829">Approval is enforced in run_tool(), not in the prompt</text>
+  <text class="b" x="872" y="849">TradeView has no login: loopback or your tailnet only</text>
+  <text class="b" x="872" y="869">Azure access is keyless, with Entra tokens only</text>
+  <text class="b" x="872" y="889">Alpaca keys, if set, stay in TradeView's own .env</text>
+  <text class="b" x="872" y="909">Foundry stores the tool results sent to it</text>
+  <text class="s" x="872" y="929">Not shown: React UI, GitHub sign-in, live stream, RL signals</text>
+</svg>

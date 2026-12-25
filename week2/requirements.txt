@@ -1,0 +1,2 @@
+-r ../week1/requirements.txt
+requests
