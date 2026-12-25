@@ -45,6 +45,8 @@ def get_snapshot(symbol: str, timeframe: str, preset: str) -> dict:
     _require_preset(preset)
     d = _get(f"/api/chart/{symbol.upper()}", tf=timeframe, preset=preset, limit=300)
     bars, meta = d["candles"], d["indicators"]
+    if not bars:  # TradeView can answer 200 with no bars when every row from the provider is blank
+        raise ValueError(f"no bars for {symbol.upper()} at {timeframe}")
     last = bars[-1]
     signals = [
         {"time": b["time"], "signal": m["key"]}

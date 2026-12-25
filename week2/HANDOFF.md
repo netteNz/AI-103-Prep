@@ -10,7 +10,7 @@ Labs 1 and 2 are done: both passed offline and against live Foundry on 2026-12-2
 Week 2 lives on the branch `feature/week2-tradeview-agent`, checked out in the `AI-103-week2` worktree.
 
 1. Read `week2/01-chart-analyst/notes.md` for the live results and what they showed.
-2. Run the offline tests. Expect 7 passed.
+2. Run the offline tests. Expect 8 passed.
 3. Confirm with Ema that `week1/.env` is filled in, `az login` is done, and the Foundry project may be used (it bills tokens).
 4. For lab 3, check the current tracing docs, then propose the design. Creating App Insights needs Ema's yes first.
 

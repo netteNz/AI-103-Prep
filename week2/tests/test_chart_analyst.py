@@ -70,6 +70,13 @@ def test_duplicate_labels_do_not_overwrite(monkeypatch):
     assert {k: v["value"] for k, v in got.items()} == {"MACD_SIGNAL": -6.1, "MOM_SIGNAL": 64.7}
 
 
+def test_no_bars_is_a_clear_error(monkeypatch):
+    empty = {"candles": [], "indicators": [], "warnings": []}
+    monkeypatch.setattr(tv, "_get", lambda path, **_: PRESETS if path == "/api/presets" else empty)
+    args = json.dumps({"symbol": "SPY", "timeframe": "1Day", "preset": "ttp"})
+    assert "no bars for SPY" in agent_loop.run_tool("get_snapshot", args, None)["error"]
+
+
 def test_unknown_preset_is_an_error_not_a_fallback():
     assert "unknown preset" in agent_loop.run_tool(
         "get_snapshot", json.dumps({"symbol": "SPY", "timeframe": "1Day", "preset": "nope"}), None
