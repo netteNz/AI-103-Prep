@@ -1,23 +1,25 @@
 # AI-103 Week 2: TradeView agent — Agent Handoff
 > Generated: 2026-12-25  ·  Stack: Python 3.13, Microsoft Foundry prompt agent, TradeView (Flask) as the tool backend
-> Read against: `AI-103-Prep@ff3d0e7`, `trading-dashboard@1fc3e80`
+> Read against: `AI-103-Prep@ff3d0e7`, `trading-dashboard@a0411d8`
 
 ## Goal
 Learn AI-103 skills by growing one agent, `tradeview-analyst`, that explains chart indicators by calling TradeView's local API.
-Labs 1 and 2 are done: both passed offline and against live Foundry on 2026-12-25. Results are in `week2/01-chart-analyst/notes.md`. **Next is lab 3; steps 1 to 5 below are only for a rerun.**
+Labs 1 and 2 are done: both passed offline and against live Foundry on 2026-12-25. **Next is lab 3.**
 
 ## Start Here
-1. Run the offline tests. Expect 7 passed.
-2. Confirm with Ema that `week1/.env` is filled in, `az login` is done, and the Foundry project may be used (it bills tokens).
-3. Run the agent and ask: `Explain SPY on the daily chart with the ttp preset.`
-4. Ask it to save a preset. Answer `n`, then repeat with `y`. Check `week2/outputs/saved_presets.json` after each.
-5. Record results in `week2/01-chart-analyst/notes.md`, using the layout of `week1/01-keyless-client/notes.md`.
-6. Stop and report before starting lab 3.
+Week 2 lives on the branch `feature/week2-tradeview-agent`, checked out in the `AI-103-week2` worktree. An older copy in `AI-103\week2` has a bug that gives wrong MACD values. Don't use it.
+
+1. Read `week2/01-chart-analyst/notes.md` for the live results and what they showed.
+2. Run the offline tests. Expect 7 passed.
+3. Confirm with Ema that `week1/.env` is filled in, `az login` is done, and the Foundry project may be used (it bills tokens).
+4. For lab 3, check the current tracing docs, then propose the design. Creating App Insights needs Ema's yes first.
+
+To rerun labs 1 and 2, ask `Explain SPY on the daily chart with the ttp preset.`, then ask it to save a preset. Answer `n`, repeat with `y`, and check `week2/outputs/saved_presets.json` after each.
 
 ## Quick Start
 ```powershell
 # TradeView backend, from trading-dashboard/backend with its own venv active
-$env:AUTH_DISABLED="1"; $env:ENABLE_STREAM="0"; python app.py
+$env:AUTH_DISABLED="1"; $env:ENABLE_STREAM="0"; $env:FLASK_HOST="127.0.0.1"; python app.py
 
 # Labs, from the AI-103-Prep root
 .venv\Scripts\python -m pip install -r week2\requirements.txt
@@ -25,7 +27,7 @@ $env:AUTH_DISABLED="1"; $env:ENABLE_STREAM="0"; python app.py
 .venv\Scripts\python week2\01-chart-analyst\run_agent.py
 ```
 From the `AI-103-week2` worktree, which has no venv: use `..\AI-103\.venv\Scripts\python`.
-macOS: use `.venv/bin/python` and `AUTH_DISABLED=1 ENABLE_STREAM=0 python app.py`. If port 5000 is taken, set `FLASK_PORT` and `TRADEVIEW_URL`.
+macOS: use `.venv/bin/python` and `AUTH_DISABLED=1 ENABLE_STREAM=0 FLASK_HOST=127.0.0.1 python app.py`. If port 5000 is taken, set `FLASK_PORT` and `TRADEVIEW_URL`.
 
 To open TradeView on another of your devices, run `week2\scripts\share-tradeview.ps1 start`, and `stop` when done. It uses Tailscale, needs no sign-in, and stays on across reboots until stopped.
 
@@ -53,9 +55,12 @@ week2/
 ## API Surface (TradeView)
 | Method | Route | Key Params | Returns |
 |---|---|---|---|
-| GET | `/api/presets` | none | `[{name, label, desc, kind, tf, indicators}]` |
-| GET | `/api/chart/<symbol>` | `tf`, `preset`, `limit` | `{candles[], indicators[], warnings[]}`, or 400 `{error}` |
+| GET | `/api/presets` | none | `[{name, label, desc, kind, tf, markets, indicators}]` |
+| GET | `/api/chart/<symbol>` | `tf`, `preset`, `limit` | `{candles[], indicators[], stats, warnings[]}`, or 400 `{error}` |
 | GET | `/api/indicators` | none | `{standard, custom, params}` |
+| GET | `/api/markets` | none | `{stocks, crypto}`, each with a default symbol and watchlist |
+
+`get_snapshot` returns `{symbol, timeframe, preset, bar_time, close, indicators, recent_signals, warnings}`, where `indicators` is `{key: {label, value}}`.
 
 ## Data Flow
 ```
@@ -100,6 +105,9 @@ Lab 4 starting point: `week1/03-cloud-eval/run_eval.py`.
 - **Signals**: BUY and SELL share one label. Read the side from the key, such as `SIG_TTP_BUY`.
 - **Labels**: not unique. MACD and Mom Osc both use "Signal" and "Hist", so key indicators by `key`.
 - **Bar times**: `get_snapshot` returns ISO 8601 UTC. Daily bars are stamped at exchange midnight, so for exchanges east of UTC the UTC date can be one day early.
+- **Old signals**: `recent_signals` holds the last five in 300 bars, with no age. In the live run the agent gave a signal's date but not that it was seven weeks old.
+- **Raw floats**: values aren't rounded, so the agent repeats numbers like `740.22998046875`.
+- **No login**: labs run TradeView with auth off. Keep it on `127.0.0.1`, and share it only with the Tailscale script.
 - **Approval**: function tools have no built-in approval, so the check lives in `run_tool()`. MCP tools use `require_approval`.
 - **Run expiry**: Foundry runs expire after 10 minutes, including time spent waiting for approval.
 - **Client-side tracing**: preview. Set `AZURE_EXPERIMENTAL_ENABLE_GENAI_TRACING=true` before instrumenting, and create the OpenAI client afterwards.

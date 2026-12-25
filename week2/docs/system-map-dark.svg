@@ -271,7 +271,7 @@ svg { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
   <rect rx="7.5" ry="7.5" class="gapb" x="460" y="857.5" width="26" height="15"/><text class="gapn" x="473" y="868.5" text-anchor="middle">G3</text><text class="b" x="496" y="869">Lab 6: no source defined for the chart image</text>
   <rect rx="7.5" ry="7.5" class="gapb" x="460" y="877.5" width="26" height="15"/><text class="gapn" x="473" y="888.5" text-anchor="middle">G4</text><text class="b" x="496" y="889">Agent isn't told if a bar is unfinished or a signal old</text>
   <text class="s" x="460" y="912">Labs 1 and 2 passed live on 2026-12-25</text>
-  <text class="s" x="460" y="929">Handoff cites TradeView 1fc3e80; a0411d8 is running</text>
+  <text class="s" x="460" y="929">Read against TradeView a0411d8</text>
 
   <rect rx="11" ry="11" id="n-trust" class="panel" x="856" y="778" width="392" height="166"/>
   <text class="h" x="872" y="804">Trust boundaries</text>
