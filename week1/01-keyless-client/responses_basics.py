@@ -48,7 +48,7 @@ def demo_project_client(client: OpenAI, model: str) -> None:
 
 
 def demo_plain_openai(model: str) -> None:
-    """2. Plain openai.OpenAI on the resource v1 route; same identity, cognitiveservices audience."""
+    """2. Plain openai.OpenAI on the resource v1 route; same identity and ai.azure.com audience."""
     settings = load_settings()
     client = get_plain_openai_client(settings)
     resp = client.responses.create(model=model, input="Reply with the single word: pong", max_output_tokens=MAX_OUT)

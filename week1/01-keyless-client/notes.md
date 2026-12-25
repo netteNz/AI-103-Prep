@@ -21,19 +21,20 @@ Back: [[00-index]] · Next: [[02-model-compare/notes|Lab 2]]
 
 ## Concepts
 
-**Two endpoints, two audiences.** Same Entra identity, different route and token audience:
+**Two endpoints, one audience.** Same Entra identity and token audience. The route decides what you get:
 
 | Route | base_url | Token scope | Gets you |
 |---|---|---|---|
-| Project (via `AIProjectClient.get_openai_client()`) | `<project endpoint>/openai/v1` | `https://ai.azure.com/.default` | Responses/Chat **plus** project-scoped APIs: Evals, datasets, agents, connections |
-| Resource, plain `openai.OpenAI` | `https://<resource>.openai.azure.com/openai/v1/` | `https://cognitiveservices.azure.com/.default` | Inference only; no project features |
+| Project (via `AIProjectClient.get_openai_client()`) | `<project endpoint>/openai/v1` | `https://ai.azure.com/.default` (required) | Responses/Chat **plus** project-scoped APIs: Evals, datasets, agents, connections |
+| Resource, plain `openai.OpenAI` | `https://<resource>.openai.azure.com/openai/v1/` (or `<resource>.services.ai.azure.com/openai/v1/`) | `https://ai.azure.com/.default` (legacy `cognitiveservices.azure.com` still accepted) | Inference only; no project features |
 
 - The `/openai/v1` route is the "v1 API": no `api-version` query param, use the stock `openai.OpenAI` client (not `AzureOpenAI`). `api_key` accepts a **callable** → `get_bearer_token_provider(DefaultAzureCredential(), scope)` refreshes tokens per request.
-- Verified in `.venv` source: `get_openai_client()` sets `base_url = endpoint + "/openai/v1"` and a token provider with scope `https://ai.azure.com/.default`. Learn samples for the resource route use `cognitiveservices.azure.com`; a Learn sample also shows `https://<res>.services.ai.azure.com/openai/v1` with the cognitiveservices scope.
+- Verified in `.venv` source: `get_openai_client()` sets `base_url = endpoint + "/openai/v1"` and a token provider with scope `https://ai.azure.com/.default`.
+- Verified on Learn (2026-12-20): the v1 route on the resource says "Tokens must be issued with scope `https://ai.azure.com/.default`" ([endpoints](https://learn.microsoft.com/azure/foundry/foundry-models/concepts/endpoints#azure-openai-inference-endpoint), [v1 API code changes](https://learn.microsoft.com/azure/foundry/openai/api-version-lifecycle#code-changes)). The project route requires it ([reasoning how-to](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/use-chat-reasoning#set-up-the-client)). Older samples that use `cognitiveservices.azure.com` on the resource route still work, but that audience is legacy.
 - `model=` is the **deployment name**, always.
 - `DefaultAzureCredential` chain locally: env → workload identity → managed identity → … → `az login`/azd/VS Code. In Azure prefer a **user-assigned MI** with `ManagedIdentityCredential(client_id=…)` (deterministic, no chain probing latency) over `DefaultAzureCredential`.
 
-**RBAC for data-plane calls.** **Foundry User** (renamed from *Azure AI User*; role ID and permissions unchanged) at the project/account scope is the least-privilege role for inference + agents + evals. Foundry Owner / Account Owner / Project Manager are management-side. Hardening (disabling key auth, scoping roles) is a separate pending topic — see [[00-index#Pending Domain 1 topic: hardening]].
+**RBAC for data-plane calls.** **Foundry User** (renamed from *Azure AI User*; role ID and permissions unchanged) at the project/account scope is the least-privilege role for inference + agents + evals. Foundry Owner / Account Owner / Project Manager are management-side. Don't use `Cognitive Services *` roles for Foundry (Learn: Usages Reader is the only exception). Caveat: Foundry User *and* Contributor both include the control-plane `listKeys` action. While local auth is on, either one can fetch a key that bypasses RBAC. See [[concepts/control-plane-vs-data-plane#The key bypass]]. Hardening (disabling key auth, scoping roles) is a separate pending topic — see [[00-index#Pending Domain 1 topic: hardening]].
 
 **Responses API features used here**
 1. `responses.create(model, input, max_output_tokens)` — `resp.output_text`, `resp.usage`.
@@ -48,10 +49,10 @@ Back: [[00-index]] · Next: [[02-model-compare/notes|Lab 2]]
 > - Installed here: `azure-ai-projects` 2.12.1, `openai` 3.74.1 (lab requires `>=2.2.0`).
 
 > [!warning] Exam traps
-> - **Wrong audience** → 401 even with correct RBAC: `ai.azure.com` for project route, `cognitiveservices.azure.com` for resource route.
+> - **Wrong audience** → 401 even with correct RBAC. The current answer is `https://ai.azure.com/.default` for both v1 routes. `cognitiveservices.azure.com` is legacy: it's accepted on the resource route and rejected on the project route (verified live 2026-12-20: project returns 401 "audience is incorrect (https://ai.azure.com)"). A management token (`management.azure.com`) fails on both.
 > - **Endpoint types**: project endpoint (`*.services.ai.azure.com/api/projects/<p>`) ≠ resource/Foundry endpoint (`*.services.ai.azure.com`) ≠ Azure OpenAI endpoint (`*.openai.azure.com`). Hub-based projects use a different connection-string/endpoint shape.
 > - Role renamed: **Azure AI User → Foundry User** (also Owner / Account Owner / Project Manager). Old names still appear in portal/docs.
-> - Keyless needs **data-plane** role; Owner/Contributor on the resource does *not* grant inference data actions.
+> - Keyless needs a **data-plane** role. Owner/Contributor on the resource does *not* grant inference data actions, but it *can* `listKeys` and call with a key unless `disableLocalAuth=true`.
 > - `max_output_tokens` includes reasoning tokens on reasoning models; `max_tokens` is not valid for them on chat completions (`max_completion_tokens`).
 > - `temperature`/`top_p` are not tunable on reasoning models; use `reasoning.effort` / `text.verbosity`.
 
@@ -65,7 +66,7 @@ Back: [[00-index]] · Next: [[02-model-compare/notes|Lab 2]]
 ## Self-check
 
 > [!question]- Q1. Your app uses `openai.OpenAI(base_url="https://<res>.openai.azure.com/openai/v1/")` with a bearer token provider. Which scope?
-> `https://cognitiveservices.azure.com/.default`. The project route through `AIProjectClient.get_openai_client()` uses `https://ai.azure.com/.default`.
+> `https://ai.azure.com/.default`, the same as the project route through `AIProjectClient.get_openai_client()`. `cognitiveservices.azure.com` still works on the resource route, but it's the legacy audience, so treat it as the distractor.
 
 > [!question]- Q2. App on App Service calls a Foundry project with no secrets. Identity + minimum role?
 > System- or user-assigned managed identity with **Foundry User** scoped to the project (or account) — not Owner/Contributor, not subscription scope.
@@ -80,7 +81,7 @@ Back: [[00-index]] · Next: [[02-model-compare/notes|Lab 2]]
 > `parse(text_format=Model)` sends a strict JSON schema (constrained decoding), validates into the Pydantic model and exposes `output_parsed`; prompt-only JSON can drift or add prose.
 
 > [!question]- Q6. 401 from the project endpoint although the user has Contributor on the resource group. Why?
-> Contributor is control-plane. Data-plane inference needs a data-action role such as **Foundry User** (or legacy Cognitive Services OpenAI User).
+> Contributor is control-plane: `actions: *`, `dataActions: []`. Data-plane inference with an Entra token needs a data-action role: **Foundry User** (or **Foundry Agent Consumer** for agent-only callers). Don't fall back to Cognitive Services OpenAI User, which Learn says not to use for Foundry.
 
 ## Results
 
