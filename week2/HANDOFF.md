@@ -7,7 +7,7 @@ Learn AI-103 skills by growing one agent, `tradeview-analyst`, that explains cha
 Labs 1 and 2 are done: both passed offline and against live Foundry on 2026-12-25. **Next is lab 3.**
 
 ## Start Here
-Week 2 lives on the branch `feature/week2-tradeview-agent`, checked out in the `AI-103-week2` worktree. An older copy in `AI-103\week2` has a bug that gives wrong MACD values. Don't use it.
+Week 2 lives on the branch `feature/week2-tradeview-agent`, checked out in the `AI-103-week2` worktree.
 
 1. Read `week2/01-chart-analyst/notes.md` for the live results and what they showed.
 2. Run the offline tests. Expect 7 passed.
